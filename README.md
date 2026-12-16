@@ -33,6 +33,8 @@ This code was largely made by Claude. You can swap (rotate) screen direction by 
         // 0xC8,           /* COM scan direction */
 ```
 
+Claude made a special font for me, based on the Figtree Google font [https://fonts.google.com/specimen/Figtree?preview.script=Latn](https://fonts.google.com/specimen/Figtree?preview.script=Latn "‌")  . The “.h” file is also in this repo.
+
 ## Software
 
 - VScode with PlatformIO

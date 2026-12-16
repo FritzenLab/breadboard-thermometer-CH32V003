@@ -1,6 +1,7 @@
 #include "debug.h"
 #include <math.h>
 #include <stdint.h>
+#include "figtree_font.h"
 
 /*
  * CH32V003J4M6 BREADBOARD THERMOMETER
@@ -63,11 +64,6 @@
 
 #define OLED_PAGES               4
 #define OLED_COLUMN_OFFSET       32
-
-/* Each font pixel becomes FONT_SCALE_X x FONT_SCALE_Y screen pixels */
-#define FONT_SCALE_X             2
-#define FONT_SCALE_Y             2
-#define FONT_SPACING             1
 
 #define DEGREE_CHAR              '*'        /* drawn as the degree symbol */
 
@@ -135,24 +131,6 @@ static void tick_init(void)
    ============================================================ */
 
 static uint8_t oledBuffer[OLED_WIDTH * OLED_PAGES];
-
-static const uint8_t font5x7[][5] =
-{
-    {0x3E, 0x51, 0x49, 0x45, 0x3E},   /*  0: '0' */
-    {0x00, 0x42, 0x7F, 0x40, 0x00},   /*  1: '1' */
-    {0x42, 0x61, 0x51, 0x49, 0x46},   /*  2: '2' */
-    {0x21, 0x41, 0x45, 0x4B, 0x31},   /*  3: '3' */
-    {0x18, 0x14, 0x12, 0x7F, 0x10},   /*  4: '4' */
-    {0x27, 0x45, 0x45, 0x45, 0x39},   /*  5: '5' */
-    {0x3C, 0x4A, 0x49, 0x49, 0x30},   /*  6: '6' */
-    {0x01, 0x71, 0x09, 0x05, 0x03},   /*  7: '7' */
-    {0x36, 0x49, 0x49, 0x49, 0x36},   /*  8: '8' */
-    {0x06, 0x49, 0x49, 0x29, 0x1E},   /*  9: '9' */
-    {0x00, 0x60, 0x60, 0x00, 0x00},   /* 10: '.' */
-    {0x08, 0x08, 0x08, 0x00, 0x00},   /* 11: '-' */
-    {0x07, 0x05, 0x07, 0x00, 0x00},   /* 12: degree */
-    {0x3E, 0x41, 0x41, 0x41, 0x22}    /* 13: 'C' */
-};
 
 
 /* ============================================================
@@ -299,88 +277,69 @@ static void oled_set_pixel(uint8_t x, uint8_t y)
     oledBuffer[(y / 8) * OLED_WIDTH + x] |= (1 << (y % 8));
 }
 
-/* Finds the font entry and used columns of a character. Returns 0 if unknown. */
-static uint8_t oled_glyph(char character, uint8_t *index,
-                          uint8_t *first, uint8_t *last)
+
+/* Finds a glyph in the Figtree bitmap font */
+static const FigtreeGlyph *oled_glyph(char character)
 {
-    *first = 0;
-    *last  = 4;
-
-    if (character >= '0' && character <= '9')
+    for (uint8_t i = 0; i < FIGTREE_GLYPH_COUNT; i++)
     {
-        *index = character - '0';
-    }
-    else if (character == '.')
-    {
-        *index = 10;
-        *first = 1;
-        *last  = 2;
-    }
-    else if (character == '-')
-    {
-        *index = 11;
-        *last  = 2;
-    }
-    else if (character == DEGREE_CHAR)
-    {
-        *index = 12;
-        *last  = 2;
-    }
-    else if (character == 'C')
-    {
-        *index = 13;
-    }
-    else
-    {
-        return 0;
+        if (figtreeGlyphs[i].character == character)
+            return &figtreeGlyphs[i];
     }
 
-    return 1;
+    return 0;
 }
 
-/* Draws one scaled character and returns the cursor advance in pixels */
+
+/* Draws one proportional Figtree character.
+   y is the text baseline, not the top position. */
 static uint8_t oled_draw_char(uint8_t x, uint8_t y, char character)
 {
-    uint8_t index, first, last;
+    const FigtreeGlyph *glyph = oled_glyph(character);
 
-    if (!oled_glyph(character, &index, &first, &last))
+    if (!glyph)
         return 0;
 
-    for (uint8_t column = first; column <= last; column++)
+    for (uint8_t row = 0; row < glyph->height; row++)
     {
-        uint8_t bits = font5x7[index][column];
+        int16_t pixelY = (int16_t)y + glyph->y_offset + row;
 
-        for (uint8_t row = 0; row < 7; row++)
+        if (pixelY < 0 || pixelY >= OLED_HEIGHT)
+            continue;
+
+        for (uint8_t column = 0; column < glyph->width; column++)
         {
-            if (!(bits & (1 << row)))
-                continue;
+            uint16_t mask = (uint16_t)1U <<
+                            (glyph->width - 1U - column);
 
-            for (uint8_t dx = 0; dx < FONT_SCALE_X; dx++)
-            {
-                for (uint8_t dy = 0; dy < FONT_SCALE_Y; dy++)
-                {
-                    oled_set_pixel(x + (column - first) * FONT_SCALE_X + dx,
-                                   y + row * FONT_SCALE_Y + dy);
-                }
-            }
+            if (glyph->rows[row] & mask)
+                oled_set_pixel(x + column, (uint8_t)pixelY);
         }
     }
 
-    return (last - first + 1) * FONT_SCALE_X + FONT_SPACING;
+    return glyph->advance;
 }
 
+
+/* Calculates the complete proportional text width */
 static uint8_t oled_text_width(const char *text)
 {
-    uint8_t width = 0;
-    uint8_t index, first, last;
+    uint16_t width = 0;
 
-    for (; *text != '\0'; text++)
+    while (*text)
     {
-        if (oled_glyph(*text, &index, &first, &last))
-            width += (last - first + 1) * FONT_SCALE_X + FONT_SPACING;
+        const FigtreeGlyph *glyph = oled_glyph(*text);
+
+        if (glyph)
+            width += glyph->advance;
+
+        text++;
     }
 
-    return width ? width - FONT_SPACING : 0;
+    if (width > 0)
+        width -= FIGTREE_SPACING;
+
+    return (uint8_t)width;
 }
 
 /* temperature is in hundredths of a degree: 2537 = 25.37 C */
@@ -428,7 +387,8 @@ static void oled_draw_temperature(int32_t temperature)
     text[n]   = '\0';
 
     uint8_t x = (OLED_WIDTH - oled_text_width(text)) / 2;
-    uint8_t y = (OLED_HEIGHT - 7 * FONT_SCALE_Y) / 2;
+    uint8_t y = (OLED_HEIGHT - FIGTREE_LINE_HEIGHT) / 2
+            + FIGTREE_ASCENT;
 
     for (uint8_t i = 0; i < n; i++)
         x += oled_draw_char(x, y, text[i]);
