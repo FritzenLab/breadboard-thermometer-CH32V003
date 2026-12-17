@@ -15,6 +15,9 @@ A thermometer with the small 0.49” OLED display and CH32V003 microcontroller. 
 - 2x 100nF 0805 capacitors
 - 1x 4k7 0805 resistor
 - 1x 10k 0805 resistor
+- 1x 10k 0805 NTC thermistor (Beta 3940 - that is configurable)
+
+**This project  uses VScode code editor and PlatformIO plugin.**
 
 ## Schematic diagram and assembly
 
@@ -39,6 +42,7 @@ Claude made a special font for me, based on the Figtree Google font [https://fon
 
 - VScode with PlatformIO
 - WCH-LinkUtility (I used version 3.10)
+- Wlink that comes with PlatformIO
 
 ## Building details
 
@@ -46,13 +50,13 @@ The original resistors for the input voltage divider (68k and 12k Ohm) will have
 
 ![20261215_210025.jpg](20261215_210025.jpg)
 
-Wire-up the +VCC (5V) point to the input voltage point, to supply 5V for the NTC + 10k Ohm resistor divider.
+Wire-up the +VCC (3V3) point to the input voltage point, to supply 3.3V for the NTC + 10k Ohm resistor divider.
 
 ![20261215_210004.jpg](20261215_210004.jpg)
 
 ## Testing details
 
-Get a breadboard (400 pins is more than enough) and a stable 5V power supply. Connect you HCW-linkE programmer (has to be the “linkE”, not “link”) to the board using three wires:
+Get a breadboard (400 pins is more than enough) and a stable 3V3 power supply. That could be an AMS1117-3.3 getting 5V from USB and generating 3.3V. Connect you HCW-linkE programmer (has to be the “linkE”, not “link”) to the board using three wires:
 
 - 3V3
 - GND
@@ -72,9 +76,32 @@ Right below there is a check box called “Erase All”, mark it. Now click the 
 
 There is a small table near the top right, it has to be saying “Read protect: Disable” and “Write protect: Disable”. Now go back to VScode and try to upload code again.
 
+**The whole process below is only necessary if you plan to use the PD4 (pin 8 of the SOIC-8) as GPIO. Since that is shared with the SWIO programming port (which is programatically called PD1 but is phisically connected to PD4), you have to essentially erase the chip at every programming.**
+
+You have to swap from WCH-Link programmer to Wlink. Open the “Platformio.ini” file that comes with the project. Comment the WCH-Link line as below and add the other two lines:
+
+```
+;upload_protocol = wch-link
+upload_protocol = wlink
+extra_scripts = post:pre_upload.py
+```
+
+Create a file called “pre_upload.py” (available in this repository) and put it alongside the “platformio.ini” file:
+
+![python_script_location.png](python_script_location.png)
+
+When clicking “Upload” “->” on VScode, the CH32V003 code will be updated and this extra “step/text” will show on logs:
+
+```
+[pre_upload] Performing CH32V003 power-off erase...
+00:53:15 [INFO] Connected to WCH-Link v2.22(v42) (WCH-LinkE-CH32V305)
+00:53:15 [INFO] Erase chip by PowerOff
+[pre_upload] Erase command completed; starting upload.
+```
+
 ## References
 
-_TODO_
+CH32V003 chip datasheet [https://akizukidenshi.com/goodsaffix/CH32V003.pdf](https://akizukidenshi.com/goodsaffix/CH32V003.pdf "‌")
 
 ---
 

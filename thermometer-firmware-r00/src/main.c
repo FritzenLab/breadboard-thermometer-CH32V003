@@ -13,7 +13,8 @@
  * Pin 4 = VDD (3.3V or 5V)
  * Pin 5 = PC1 = I2C SDA
  * Pin 6 = PC2 = I2C SCL
- *
+ * Pin 8 = SWIO and LED (PD1)
+ * 
  * Voltage divider:
  *
  * VDD ---- NTC thermistor (10k) ---- PA2 ---- 10k Ohm ---- GND
@@ -29,6 +30,7 @@
  * Pinout: https://www.wch-ic.com/downloads/CH32V003DS0_PDF.html
  */
 
+ #include <stdbool.h>
 
 /* ============================================================
    THERMISTOR
@@ -39,6 +41,9 @@
 #define NTC_T25_KELVIN           298.15f
 #define KELVIN_OFFSET            273.15f
 #define FIXED_RESISTOR_OHM       10000.0f   /* PA2 to GND */
+
+#define LED_PORT GPIOD
+#define LED_PIN  GPIO_Pin_4
 
 /* Calibration trim in hundredths of a degree: -150 means -1.50 C */
 #define TEMPERATURE_OFFSET_CENTI 0
@@ -85,6 +90,8 @@
 #define UPDATE_TICKS             (UPDATE_INTERVAL_MS / TICK_PERIOD_MS)
 #define OLED_POWERUP_TICKS       (500UL / TICK_PERIOD_MS)
 
+volatile uint32_t tick10ms = 0;
+
 /* volatile: modified inside an interrupt handler */
 static volatile uint32_t systemTicks = 0;
 
@@ -98,6 +105,7 @@ void SysTick_Handler(void)
 {
     SysTick->SR = 0;    /* clear the compare-match flag */
     systemTicks++;
+    tick10ms++; // LED tick
 }
 
 static void tick_init(void)
@@ -132,6 +140,33 @@ static void tick_init(void)
 
 static uint8_t oledBuffer[OLED_WIDTH * OLED_PAGES];
 
+void LED_Init(void)
+{
+    GPIO_InitTypeDef GPIO_InitStructure = {0};
+
+    RCC_APB2PeriphClockCmd(
+        RCC_APB2Periph_GPIOD | RCC_APB2Periph_AFIO,
+        ENABLE
+    );
+
+    // PD1 and PD5 share physical pin 8.
+    // Leave both as floating inputs.
+
+    GPIO_InitStructure.GPIO_Pin =
+        GPIO_Pin_1 | GPIO_Pin_5;
+
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_IN_FLOATING;
+
+    GPIO_Init(GPIOD, &GPIO_InitStructure);
+
+    // Configure PD4 as push-pull output.
+
+    GPIO_InitStructure.GPIO_Pin = GPIO_Pin_4;
+    GPIO_InitStructure.GPIO_Mode = GPIO_Mode_Out_PP;
+    GPIO_InitStructure.GPIO_Speed = GPIO_Speed_2MHz;
+
+    GPIO_Init(LED_PORT, &GPIO_InitStructure);
+}
 
 /* ============================================================
    I2C
@@ -336,8 +371,8 @@ static uint8_t oled_text_width(const char *text)
         text++;
     }
 
-    if (width > 0)
-        width -= FIGTREE_SPACING;
+    /*if (width > 0)
+        width -= FIGTREE_SPACING;*/
 
     return (uint8_t)width;
 }
@@ -573,7 +608,8 @@ int main(void)
     tick_init();
     i2c_init();
     adc_init();
-
+    LED_Init();    // IMPORTANT: Initialize PD1!
+    
     uint8_t  oledReady  = 0;
     uint32_t nextUpdate = 0;
 
@@ -605,5 +641,19 @@ int main(void)
             oled_draw_temperature(temperature);
             oled_update();
         }
+
+        static uint32_t lastBlink = 0;
+        static bool ledStatus = false;
+
+        if (tick10ms - lastBlink >= 50)
+        {
+            lastBlink = tick10ms;
+
+            ledStatus = !ledStatus;
+
+            GPIO_WriteBit(LED_PORT, LED_PIN,
+                    ledStatus ? Bit_SET : Bit_RESET);
+        }
+
     }
 }
