@@ -6,14 +6,14 @@
 /*
  * CH32V003J4M6 BREADBOARD THERMOMETER
  *
- * Physical pins (SOP8):
+ * Physical pins (SOIC8):
  *
  * Pin 2 = VSS (GND)
  * Pin 3 = PA2 = ADC channel 0
  * Pin 4 = VDD (3.3V or 5V)
  * Pin 5 = PC1 = I2C SDA
  * Pin 6 = PC2 = I2C SCL
- * Pin 8 = SWIO and LED (PD1)
+ * Pin 8 = SWIO (PD1) and LED (PD4) - same pin, two functions
  * 
  * Voltage divider:
  *
@@ -648,7 +648,7 @@ int main(void)
         static uint32_t lastBlink = 0;
         static bool ledStatus = false;
 
-        if (tick10ms - lastBlink >= 50)
+        if (tick10ms - lastBlink >= 20)
         {
             lastBlink = tick10ms;
 
