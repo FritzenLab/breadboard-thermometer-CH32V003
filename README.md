@@ -38,6 +38,29 @@ This code was largely made by Claude. You can swap (rotate) screen direction by 
 
 Claude made a special font for me, based on the Figtree Google font [https://fonts.google.com/specimen/Figtree?preview.script=Latn](https://fonts.google.com/specimen/Figtree?preview.script=Latn "‌")  . The “.h” file is also in this repo.
 
+The CH32V003 chip runs at 48MHz, but I decided that I wanted to go lower, for reducing power consumption. I asked Copilot for help, and it created code to run the chip at 8MHz.
+
+Add these two lines to the “Platformio.ini” file in the main project folder. Add them after “`framework = noneos-sdk`“:
+
+```
+; Clock configuration
+board_build.clock_source = hsi+pll
+board_build.f_cpu = 8000000L
+```
+
+You can go further down to 4MHz by adding a single line as first thing, inside “int main(void)”:
+
+```
+int main(void)
+{
+    // Divide the 8 MHz system clock (configured on "platformio.ini") by 2
+    RCC_HCLKConfig(RCC_SYSCLK_Div2);
+
+    SystemCoreClockUpdate();
+```
+
+Both 8MHz and 4MHz were tested in my bench. Both control the OLED display, analog reading and LED blinking successfully.
+
 ## Software
 
 - VScode with PlatformIO

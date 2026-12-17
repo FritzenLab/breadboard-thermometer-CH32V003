@@ -603,6 +603,9 @@ static int32_t getTemperature(void)
 
 int main(void)
 {
+    // Divide the 8 MHz system clock (configured on "platformio.ini") by 2
+    RCC_HCLKConfig(RCC_SYSCLK_Div2);
+
     SystemCoreClockUpdate();
 
     tick_init();
